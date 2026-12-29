@@ -209,7 +209,7 @@ async function matchAction(action, id) {
   const m = matches.find(x => x.id === id); if (!m) return;
   const name = (($('evName-' + id) || {}).value || '').trim();
   if (action === 'start') return act(sb.from('matches').update({ status: 'live', home_goals: m.home_goals ?? 0, away_goals: m.away_goals ?? 0 }).eq('id', id), 'بدأت المباراة');
-  if (action === 'finish') return act(sb.from('matches').update({ status: 'finished', home_goals: m.home_goals ?? 0, away_goals: m.away_goals ?? 0 }).eq('id', id), 'انتهت المباراة واعتُمدت النتيجة');
+  if (action === 'finish') return act(sb.from('matches').update({ status: 'finished', counted: 1, home_goals: m.home_goals ?? 0, away_goals: m.away_goals ?? 0 }).eq('id', id), 'انتهت المباراة واعتُمدت النتيجة');
   if (action === 'score') return act(sb.from('matches').update({ home_goals: +$('hg-' + id).value || 0, away_goals: +$('ag-' + id).value || 0 }).eq('id', id), 'حُفظت النتيجة');
   if (action === 'del') { if (confirm('حذف هذه المباراة نهائيًا؟')) return act(sb.from('matches').delete().eq('id', id), 'حُذفت المباراة'); return; }
   if (action === 'undo') {
