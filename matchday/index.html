@@ -140,7 +140,7 @@ async function act(action, id) {
     say('بدأت المباراة', true);
   } else if (action === 'finish') {
     if (!confirm('إنهاء المباراة واعتماد النتيجة ' + (m.home_goals ?? 0) + ' : ' + (m.away_goals ?? 0) + '؟')) return;
-    await sb.from('matches').update({ status: 'finished' }).eq('id', id);
+    await sb.from('matches').update({ status: 'finished', counted: 1 }).eq('id', id);
     say('انتهت المباراة وتحدّث الترتيب', true);
   } else if (action === 'undo') {
     const evs = events.filter(e => e.match_id === id && e.kind === 'goal');
