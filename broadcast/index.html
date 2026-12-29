@@ -25,6 +25,7 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px;object-fit
 .hidden{display:none!important}
 </style>
 <script src="../config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
 </head>
 <body>
@@ -33,7 +34,7 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px;object-fit
 <p class="sub">دوري الفقيد الحاج عبدالله محمد علي يحيى — رحمه الله تعالى</p>
 
 <section class="card" id="stepPassword">
-  <label for="pw">كلمة سر المذيع</label>
+  <label for="pw">كلمة السر (نفس كلمة سر الإدارة)</label>
   <input id="pw" type="password" autocomplete="current-password" placeholder="اكتب كلمة السر">
   <button class="btn" id="pwBtn">دخول</button>
   <div class="msg" id="pwMsg"></div>
@@ -69,13 +70,27 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px;object-fit
 
 <script>
 const CFG = window.LEAGUE_CONFIG || {};
-const H = { apikey: CFG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' };
+const ADMIN_EMAIL = 'lwhryad040@gmail.com';
+const sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+let accessToken = '';
+// ترويسات الطلبات: مفتاح عام + رمز جلسة الإدارة بعد تسجيل الدخول
+function H() {
+  return { apikey: CFG.SUPABASE_ANON_KEY,
+           Authorization: 'Bearer ' + (accessToken || CFG.SUPABASE_ANON_KEY),
+           'Content-Type': 'application/json' };
+}
+// تجديد رمز الجلسة عند الحاجة (بث طويل قد يتجاوز عمر الرمز)
+async function refreshToken() {
+  const { data } = await sb.auth.getSession();
+  if (data.session) accessToken = data.session.access_token;
+  return accessToken;
+}
 const $ = id => document.getElementById(id);
 const show = (el, on) => el.classList.toggle('hidden', !on);
 function msg(el, text, ok) { el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'err'); }
 
 async function rpc(name, args) {
-  const r = await fetch(CFG.SUPABASE_URL + '/rest/v1/rpc/' + name, { method: 'POST', headers: H, body: JSON.stringify(args) });
+  const r = await fetch(CFG.SUPABASE_URL + '/rest/v1/rpc/' + name, { method: 'POST', headers: H(), body: JSON.stringify(args) });
   if (!r.ok) throw new Error(name + ' ' + r.status);
   const t = await r.text();
   return t ? JSON.parse(t) : null;
@@ -85,7 +100,7 @@ async function liveStatus() {
   return Array.isArray(rows) ? rows[0] : rows;
 }
 
-let password = '', sessionKey = '', stream = null, facing = 'environment';
+let sessionKey = '', stream = null, facing = 'environment';
 let room = null, heartbeatTimer = null, matchLabel = '';
 
 function newSessionKey() {
@@ -94,12 +109,15 @@ function newSessionKey() {
 }
 
 $('pwBtn').addEventListener('click', async () => {
-  password = $('pw').value;
+  const password = $('pw').value;
   if (!password) { msg($('pwMsg'), 'اكتب كلمة السر أولًا'); return; }
   $('pwBtn').disabled = true;
   try {
-    const ok = await rpc('verify_broadcaster_password', { p_password: password });
-    if (ok !== true) { msg($('pwMsg'), 'كلمة السر غير صحيحة'); return; }
+    // نفس حساب الإدارة: البريد ثابت داخليًا، والمستخدم يكتب كلمة السر فقط
+    const { data, error } = await sb.auth.signInWithPassword({ email: ADMIN_EMAIL, password });
+    $('pw').value = '';
+    if (error || !data.session) { msg($('pwMsg'), 'كلمة السر غير صحيحة'); return; }
+    accessToken = data.session.access_token;
     const st = await liveStatus();
     if (st && st.is_live) {
       msg($('pwMsg'), 'عذراً، لا يمكنك بدء البث حالياً، يوجد شخص آخر يقوم بالبث المباشر الآن 🔴');
@@ -114,9 +132,9 @@ $('pwBtn').addEventListener('click', async () => {
 });
 
 async function loadMatches() {
-  const r = await fetch(CFG.SUPABASE_URL + '/rest/v1/matches?select=id,home_team_id,away_team_id,status,date_label,time_label&order=id', { headers: H });
+  const r = await fetch(CFG.SUPABASE_URL + '/rest/v1/matches?select=id,home_team_id,away_team_id,status,date_label,time_label&order=id', { headers: H() });
   const matches = r.ok ? await r.json() : [];
-  const tr = await fetch(CFG.SUPABASE_URL + '/rest/v1/teams?select=id,name', { headers: H });
+  const tr = await fetch(CFG.SUPABASE_URL + '/rest/v1/teams?select=id,name', { headers: H() });
   const teams = {}; (tr.ok ? await tr.json() : []).forEach(t => teams[t.id] = t.name);
   const usable = matches.filter(m => m.status !== 'finished');
   const list = usable.length ? usable : matches;
@@ -159,16 +177,17 @@ $('startBtn').addEventListener('click', async () => {
   sessionKey = newSessionKey();
   matchLabel = ($('matchSel').selectedOptions[0]?.textContent || '').split(' — ')[0];
   try {
+    await refreshToken();
     const claimed = await rpc('claim_live_stream', {
-      p_password: password, p_match_id: matchId, p_broadcaster_name: name, p_session_key: sessionKey
+      p_match_id: matchId, p_broadcaster_name: name, p_session_key: sessionKey
     });
     if (claimed !== true) {
       msg($('setupMsg'), 'عذراً، لا يمكنك بدء البث حالياً، يوجد شخص آخر يقوم بالبث المباشر الآن 🔴');
       return;
     }
     const tr = await fetch(CFG.SUPABASE_URL + '/functions/v1/livekit-token', {
-      method: 'POST', headers: H,
-      body: JSON.stringify({ role: 'broadcaster', password, session_key: sessionKey, name })
+      method: 'POST', headers: H(),
+      body: JSON.stringify({ role: 'broadcaster', session_key: sessionKey, name })
     });
     const tok = await tr.json().catch(() => ({}));
     if (!tr.ok || !tok.token) throw new Error(tok.error || 'token');
@@ -190,7 +209,7 @@ $('startBtn').addEventListener('click', async () => {
     show($('stepSetup'), false); show($('stepLive'), true);
     updateViewers();
     heartbeatTimer = setInterval(async () => {
-      try { await rpc('live_heartbeat', { p_session_key: sessionKey }); } catch (e) {}
+      try { await refreshToken(); await rpc('live_heartbeat', { p_session_key: sessionKey }); } catch (e) {}
     }, 10000);
   } catch (e) {
     try { await rpc('release_live_stream', { p_session_key: sessionKey }); } catch (_) {}
@@ -216,7 +235,7 @@ $('endBtn').addEventListener('click', endBroadcast);
 window.addEventListener('pagehide', () => {
   if (heartbeatTimer && sessionKey) {
     fetch(CFG.SUPABASE_URL + '/rest/v1/rpc/release_live_stream', {
-      method: 'POST', headers: H, body: JSON.stringify({ p_session_key: sessionKey }), keepalive: true
+      method: 'POST', headers: H(), body: JSON.stringify({ p_session_key: sessionKey }), keepalive: true
     }).catch(() => {});
   }
 });
