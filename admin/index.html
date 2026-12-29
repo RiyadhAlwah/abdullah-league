@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>إدارة دوري الفقيد الحاج عبدالله</title>
+<style>
+:root{--bg:#04150d;--card:#0a2a1a;--line:#1d4a32;--gold:#e8c15a;--txt:#f5f7f5;--mut:#a7b8ad;--red:#e05252}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--txt)}
+header{padding:16px;border-bottom:2px solid var(--gold);display:flex;justify-content:space-between;align-items:center;gap:10px}
+h1{font-size:19px;margin:0}main{max-width:760px;margin:auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input,select,textarea{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#062012;color:var(--txt);font-size:16px}
+button{padding:13px 16px;border:0;border-radius:11px;background:var(--gold);color:#1a1405;font-weight:800;font-size:16px;cursor:pointer;min-height:48px}
+button.ghost{background:transparent;color:var(--gold);border:1px solid var(--gold)}
+button.danger{background:var(--red);color:#fff}button.small{padding:8px 12px;min-height:40px;font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:10px 0}.tabs button{flex:0 0 auto;background:var(--card);color:var(--txt);border:1px solid var(--line)}
+.tabs button.on{background:var(--gold);color:#1a1405}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 4px;border-bottom:1px solid var(--line);text-align:right}
+.mut{color:var(--mut);font-size:13px}.err{color:#ff9a9a}.ok{color:#7fe0ae}.hidden{display:none}
+.score{font-size:26px;font-weight:900;text-align:center;line-height:1.5}
+</style>
+</head>
+<body>
+<header><h1>إدارة دوري الفقيد الحاج عبدالله</h1><button id="logoutBtn" class="ghost small hidden">تسجيل خروج</button></header>
+<main>
+  <section id="setupCard" class="card hidden">
+    <h2>الإعداد لم يكتمل بعد</h2>
+    <p>افتح ملف <b>config.js</b> وضع فيه رابط مشروع Supabase ومفتاح anon العام، ثم حدّث الصفحة. الخطوات كاملة في ملف README-ar.md.</p>
+  </section>
+  <section id="loginCard" class="card hidden">
+    <h2>تسجيل دخول المدير</h2>
+    <label>الإيميل</label><input id="email" type="email" autocomplete="username">
+    <label>كلمة السر</label><input id="password" type="password" autocomplete="current-password">
+    <p id="loginMsg" class="err"></p>
+    <button id="loginBtn" style="width:100%">دخول</button>
+  </section>
+  <section id="app" class="hidden">
+    <div class="tabs" id="tabs">
+      <button data-tab="matches" class="on">المباريات</button>
+      <button data-tab="teams">الفرق</button>
+      <button data-tab="players">اللاعبون</button>
+      <button data-tab="ann">الإعلانات</button>
+      <button data-tab="stand">الترتيب</button>
+    </div>
+    <p id="msg"></p>
+    <div id="panel"></div>
+  </section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../config.js"></script>
+<script>
+const cfg = window.LEAGUE_CONFIG || {};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let sb = null, teams = [], players = [], matches = [], anns = [], events = [], tab = 'matches';
+const teamName = id => (teams.find(t => t.id === id) || {}).name || '—';
+function say(t, ok) { $('msg').textContent = t; $('msg').className = ok ? 'ok' : 'err'; }
+if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) { $('setupCard').classList.remove('hidden'); }
+else { sb = supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY); init(); }
+async function init() {
+  const { data } = await sb.auth.getSession();
+  if (data.session) showApp(); else $('loginCard').classList.remove('hidden');
+}
+$('loginBtn').onclick = async () => {
+  const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value });
+  if (error) { $('loginMsg').textContent = 'بيانات الدخول غير صحيحة'; return; }
+  $('loginCard').classList.add('hidden'); showApp();
+};
+$('logoutBtn').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+$('tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (!b) return;
+  tab = b.dataset.tab; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b)); render(); };
+async function load() {
+  const [t, p, m, a, ev] = await Promise.all([
+    sb.from('teams').select('*').order('id'), sb.from('players').select('*').order('id'),
+    sb.from('matches').select('*').order('id'), sb.from('announcements').select('*').order('id', { ascending: false }),
+    sb.from('match_events').select('*').order('created_at')]);
+  teams = t.data || []; players = p.data || []; matches = m.data || []; anns = a.data || []; events = ev.data || [];
+}
+async function showApp() { $('app').classList.remove('hidden'); $('logoutBtn').classList.remove('hidden'); await load(); render(); }
+async function act(promise, okText) {
+  const { error } = await promise;
+  if (error) { say('حدث خطأ: ' + error.message); return false; }
+  say(okText || 'تم الحفظ', true); await load(); render(); return true;
+}
+const teamOptions = sel => teams.map(t => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
+function render() {
+  if (tab === 'matches') return renderMatches();
+  if (tab === 'teams') return renderTeams();
+  if (tab === 'players') return renderPlayers();
+  if (tab === 'ann') return renderAnn();
+  return renderStand();
+}
+function renderMatches() {
+  $('panel').innerHTML = `
+  <div class="card"><h3>مباراة جديدة</h3>
+    <div class="row"><div><label>الفريق الأول</label><select id="mHome">${teamOptions()}</select></div>
+    <div><label>الفريق الثاني</label><select id="mAway">${teamOptions()}</select></div></div>
+    <div class="row"><div><label>المجموعة</label><input id="mGroup" placeholder="الأولى"></div>
+    <div><label>الجولة</label><input id="mRound" placeholder="الجولة الرابعة"></div></div>
+    <div class="row"><div><label>التاريخ (نص)</label><input id="mDate" placeholder="الأربعاء 30 ديسمبر 2026"></div>
+    <div><label>الوقت</label><input id="mTime" placeholder="3:30 بعد العصر"></div></div>
+    <label>الحكم</label><input id="mRef">
+    <p><button id="mAdd" style="width:100%">إضافة المباراة</button></p></div>
+  ${matches.map(matchCard).join('')}`;
+  $('mAdd').onclick = () => act(sb.from('matches').insert({
+    home_team_id: +$('mHome').value, away_team_id: +$('mAway').value,
+    group_name: $('mGroup').value, round_label: $('mRound').value,
+    date_label: $('mDate').value, time_label: $('mTime').value, referee: $('mRef').value,
+    venue: 'ملعب نادي النصر بالمنائي', status: 'upcoming', counted: 1 }), 'أُضيفت المباراة');
+  document.querySelectorAll('[data-act]').forEach(b => b.onclick = () => matchAction(b.dataset.act, +b.dataset.id));
+}
+function matchCard(m) {
+  const evs = events.filter(e => e.match_id === m.id);
+  const st = { upcoming: 'قادمة', live: 'جارية', finished: 'منتهية', postponed: 'مؤجلة' }[m.status];
+  return `<div class="card">
+    <div class="mut">${esc(m.date_label)} ${esc(m.time_label)} · ${esc(m.round_label)} · ${st}</div>
+    <div class="score">${esc(teamName(m.home_team_id))} ${m.home_goals ?? '—'} : ${m.away_goals ?? '—'} ${esc(teamName(m.away_team_id))}</div>
+    <div class="row">
+      <button class="small" data-act="start" data-id="${m.id}">بدء</button>
+      <button class="small" data-act="goalHome" data-id="${m.id}">+ هدف ${esc(teamName(m.home_team_id))}</button>
+      <button class="small" data-act="goalAway" data-id="${m.id}">+ هدف ${esc(teamName(m.away_team_id))}</button>
+      <button class="small ghost" data-act="undo" data-id="${m.id}">تراجع</button>
+      <button class="small" data-act="finish" data-id="${m.id}">إنهاء</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <div><label>مسجل الهدف / صاحب البطاقة</label><input id="evName-${m.id}" placeholder="اسم اللاعب"></div>
+      <div><label>الدقيقة</label><input id="evMin-${m.id}" type="number" min="1" max="120"></div>
+    </div>
+    <div class="row">
+      <button class="small ghost" data-act="yellowHome" data-id="${m.id}">صفراء للأول</button>
+      <button class="small ghost" data-act="yellowAway" data-id="${m.id}">صفراء للثاني</button>
+      <button class="small ghost" data-act="redHome" data-id="${m.id}">حمراء للأول</button>
+      <button class="small ghost" data-act="redAway" data-id="${m.id}">حمراء للثاني</button>
+    </div>
+    ${evs.length ? `<p class="mut">${evs.map(e => `${e.kind === 'goal' ? 'هدف' : e.kind === 'yellow' ? 'صفراء' : 'حمراء'} ${esc(teamName(e.team_id))}${e.player_name ? ' — ' + esc(e.player_name) : ''}${e.minute ? ' (' + e.minute + ')' : ''}`).join('<br>')}</p>` : ''}
+    <div class="row"><div><label>نجم المباراة</label><input id="mom-${m.id}" value="${esc(m.man_of_match || '')}"></div>
+    <button class="small ghost" data-act="mom" data-id="${m.id}">حفظ النجم</button>
+    <button class="small danger" data-act="del" data-id="${m.id}">حذف</button></div>
+  </div>`;
+}
+async function matchAction(action, id) {
+  const m = matches.find(x => x.id === id); if (!m) return;
+  const name = ($('evName-' + id) || {}).value || '', minute = +((($('evMin-' + id) || {}).value) || 0) || null;
+  if (action === 'start') return act(sb.from('matches').update({ status: 'live', home_goals: m.home_goals ?? 0, away_goals: m.away_goals ?? 0 }).eq('id', id), 'بدأت المباراة');
+  if (action === 'finish') return act(sb.from('matches').update({ status: 'finished', home_goals: m.home_goals ?? 0, away_goals: m.away_goals ?? 0 }).eq('id', id), 'انتهت المباراة واعتُمدت النتيجة');
+  if (action === 'mom') return act(sb.from('matches').update({ man_of_match: $('mom-' + id).value }).eq('id', id));
+  if (action === 'del') { if (confirm('حذف هذه المباراة نهائيًا؟')) return act(sb.from('matches').delete().eq('id', id), 'حُذفت المباراة'); return; }
+  if (action === 'undo') {
+    const evs = events.filter(e => e.match_id === id); const last = evs[evs.length - 1];
+    if (!last) return say('لا حدث للتراجع عنه');
+    await sb.from('match_events').delete().eq('id', last.id);
+    if (last.kind === 'goal') {
+      const upd = last.team_id === m.home_team_id ? { home_goals: Math.max(0, (m.home_goals || 0) - 1) } : { away_goals: Math.max(0, (m.away_goals || 0) - 1) };
+      await sb.from('matches').update(upd).eq('id', id);
+    }
+    say('تم التراجع', true); await load(); render(); return;
+  }
+  const map = { goalHome: ['goal', m.home_team_id], goalAway: ['goal', m.away_team_id],
+    yellowHome: ['yellow', m.home_team_id], yellowAway: ['yellow', m.away_team_id],
+    redHome: ['red', m.home_team_id], redAway: ['red', m.away_team_id] };
+  const [kind, teamId] = map[action];
+  const pl = players.find(p => p.team_id === teamId && name && p.name.includes(name.trim()));
+  await sb.from('match_events').insert({ match_id: id, team_id: teamId, player_id: pl ? pl.id : null, player_name: name, kind, minute });
+  if (kind === 'goal') {
+    const upd = teamId === m.home_team_id ? { home_goals: (m.home_goals || 0) + 1, status: 'live' } : { away_goals: (m.away_goals || 0) + 1, status: 'live' };
+    await sb.from('matches').update(upd).eq('id', id);
+  }
+  say(kind === 'goal' ? 'سُجّل الهدف' : 'سُجّلت البطاقة', true); await load(); render();
+}
+function renderTeams() {
+  $('panel').innerHTML = `<div class="card"><h3>فريق جديد</h3>
+    <label>اسم الفريق</label><input id="tName">
+    <label>المجموعة</label><input id="tGroup" placeholder="الأولى">
+    <p><button id="tAdd" style="width:100%">إضافة الفريق</button></p></div>
+  ${teams.map(t => `<div class="card"><b>${esc(t.name)}</b> <span class="mut">المجموعة ${esc(t.group_name || 'غير مسجلة')}</span>
+    <div class="row"><div><label>المجموعة</label><input id="tg-${t.id}" value="${esc(t.group_name || '')}"></div>
+    <button class="small ghost" data-team-save="${t.id}">حفظ</button>
+    <button class="small danger" data-team-del="${t.id}">حذف</button></div></div>`).join('')}`;
+  $('tAdd').onclick = () => act(sb.from('teams').insert({ name: $('tName').value.trim(), group_name: $('tGroup').value.trim() }), 'أُضيف الفريق');
+  document.querySelectorAll('[data-team-save]').forEach(b => b.onclick = () =>
+    act(sb.from('teams').update({ group_name: $('tg-' + b.dataset.teamSave).value.trim() }).eq('id', +b.dataset.teamSave)));
+  document.querySelectorAll('[data-team-del]').forEach(b => b.onclick = () => {
+    if (confirm('حذف الفريق ولاعبيه؟')) act(sb.from('teams').delete().eq('id', +b.dataset.teamDel), 'حُذف الفريق'); });
+}
+function renderPlayers() {
+  $('panel').innerHTML = `<div class="card"><h3>لاعب جديد</h3>
+    <label>اسم اللاعب</label><input id="pName">
+    <div class="row"><div><label>الفريق</label><select id="pTeam">${teamOptions()}</select></div>
+    <div><label>رقم القميص</label><input id="pShirt" type="number"></div>
+    <div><label>المركز</label><input id="pPos" placeholder="مهاجم"></div></div>
+    <p><button id="pAdd" style="width:100%">إضافة اللاعب</button></p></div>
+  ${players.map(p => `<div class="card"><b>${esc(p.name)}</b> <span class="mut">${esc(teamName(p.team_id))}${p.shirt_number ? ' · رقم ' + p.shirt_number : ''}${p.position ? ' · ' + esc(p.position) : ''}</span>
+    <div class="row"><div><label>نقل إلى فريق</label><select id="pt-${p.id}">${teamOptions(p.team_id)}</select></div>
+    <button class="small ghost" data-player-move="${p.id}">نقل</button>
+    <button class="small danger" data-player-del="${p.id}">حذف</button></div></div>`).join('')}`;
+  $('pAdd').onclick = () => act(sb.from('players').insert({ name: $('pName').value.trim(), team_id: +$('pTeam').value,
+    shirt_number: +$('pShirt').value || null, position: $('pPos').value.trim() }), 'أُضيف اللاعب');
+  document.querySelectorAll('[data-player-move]').forEach(b => b.onclick = () =>
+    act(sb.from('players').update({ team_id: +$('pt-' + b.dataset.playerMove).value }).eq('id', +b.dataset.playerMove), 'نُقل اللاعب'));
+  document.querySelectorAll('[data-player-del]').forEach(b => b.onclick = () => {
+    if (confirm('حذف اللاعب؟')) act(sb.from('players').delete().eq('id', +b.dataset.playerDel), 'حُذف اللاعب'); });
+}
+function renderAnn() {
+  $('panel').innerHTML = `<div class="card"><h3>إعلان جديد</h3>
+    <label>العنوان</label><input id="aTitle">
+    <label>التاريخ (نص)</label><input id="aDate" placeholder="29 ديسمبر 2026">
+    <label>النص</label><textarea id="aBody" rows="3"></textarea>
+    <p><button id="aAdd" style="width:100%">نشر الإعلان</button></p></div>
+  ${anns.map(a => `<div class="card"><b>${esc(a.title)}</b> <span class="mut">${esc(a.date_label)}</span>
+    <p>${esc(a.body)}</p><button class="small danger" data-ann-del="${a.id}">حذف</button></div>`).join('')}`;
+  $('aAdd').onclick = () => act(sb.from('announcements').insert({ title: $('aTitle').value.trim(),
+    date_label: $('aDate').value.trim(), body: $('aBody').value.trim(), kind: 'announcement' }), 'نُشر الإعلان');
+  document.querySelectorAll('[data-ann-del]').forEach(b => b.onclick = () => {
+    if (confirm('حذف الإعلان؟')) act(sb.from('announcements').delete().eq('id', +b.dataset.annDel), 'حُذف الإعلان'); });
+}
+function standings() {
+  const rows = teams.map(t => ({ t, p: t.base_played, w: t.base_won, d: t.base_drawn, l: t.base_lost,
+    gf: t.base_goals_for, ga: t.base_goals_against }));
+  const byId = Object.fromEntries(rows.map(r => [r.t.id, r]));
+  matches.filter(m => m.status === 'finished' && m.counted && m.home_goals != null).forEach(m => {
+    const h = byId[m.home_team_id], a = byId[m.away_team_id]; if (!h || !a) return;
+    h.p++; a.p++; h.gf += m.home_goals; h.ga += m.away_goals; a.gf += m.away_goals; a.ga += m.home_goals;
+    if (m.home_goals > m.away_goals) { h.w++; a.l++; } else if (m.home_goals < m.away_goals) { a.w++; h.l++; } else { h.d++; a.d++; }
+  });
+  rows.forEach(r => r.pts = r.w * 3 + r.d);
+  return rows.sort((x, y) => y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf);
+}
+function renderStand() {
+  $('panel').innerHTML = `<div class="card"><h3>الترتيب العام (يُحسب تلقائيًا)</h3>
+  <table><tr><th>#</th><th>الفريق</th><th>لعب</th><th>فوز</th><th>تعادل</th><th>خسارة</th><th>له</th><th>عليه</th><th>نقاط</th></tr>
+  ${standings().map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.t.name)}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf}</td><td>${r.ga}</td><td><b>${r.pts}</b></td></tr>`).join('')}
+  </table></div>`;
+}
+</script>
+</body>
+</html>
