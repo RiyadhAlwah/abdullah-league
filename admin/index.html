@@ -17,7 +17,7 @@ button.ghost{background:transparent;color:var(--gold);border:1px solid var(--gol
 button.danger{background:var(--red);color:#fff}button.small{padding:9px 12px;min-height:44px;font-size:14px}
 button.goal{background:var(--grn);color:#fff}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.row>*{flex:1}
-.tabs{display:flex;gap:6px;padding:10px 0}.tabs button{flex:1;background:var(--card);color:var(--txt);border:1px solid var(--line);font-size:15px}
+.tabs{display:flex;gap:6px;padding:10px 0;flex-wrap:wrap}.tabs button{flex:1 1 30%}.tabs button{flex:1;background:var(--card);color:var(--txt);border:1px solid var(--line);font-size:15px}
 .tabs button.on{background:var(--gold);color:#1a1405}
 .mut{color:var(--mut);font-size:13px}.err{color:#ff9a9a}.ok{color:#7fe0ae}.hidden{display:none}
 .score{font-size:24px;font-weight:900;text-align:center;line-height:1.6}
@@ -41,12 +41,66 @@ button.goal{background:var(--grn);color:#fff}
       <button data-tab="teams">الفرق</button>
       <button data-tab="players">اللاعبون</button>
       <button data-tab="ann">الإعلانات</button>
+      <button data-tab="posts">المشاركات</button>
+      <button data-tab="vote">التصويت</button>
     </div>
     <p id="msg"></p>
     <div id="panel"></div>
   </section>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2">
+function fmtDate(iso) { try { return new Date(iso).toLocaleString('ar', { dateStyle: 'medium', timeStyle: 'short' }); } catch (e) { return ''; } }
+function renderPosts() {
+  if (!upgradeReady) { $('panel').innerHTML = '<div class="card">قسم المشاركات يحتاج تشغيل ملف التطوير upgrade-vote-community.sql في Supabase أولًا.</div>'; return; }
+  $('panel').innerHTML = `<div class="card"><h3>مشاركات مجتمع الدوري (${posts.length})</h3>
+    <p class="mut">البلاغات: ${reports.length}. حذف المشاركة يحذف بلاغاتها وملفها من التخزين.</p></div>` +
+  (posts.length ? posts.map(p => {
+    const reps = reports.filter(r => r.post_id === p.id);
+    return `<div class="card">
+    ${p.media_type === 'video'
+      ? `<video src="${esc(p.media_url)}" controls playsinline preload="metadata" style="width:100%;max-height:320px;background:#000;border-radius:12px"></video>`
+      : `<img src="${esc(p.media_url)}" alt="" loading="lazy" style="width:100%;max-height:320px;object-fit:contain;background:#000;border-radius:12px">`}
+    <p><b>${esc(p.author_name)}</b> <span class="mut">${esc(fmtDate(p.created_at))}</span></p>
+    ${p.description ? `<p>${esc(p.description)}</p>` : ''}
+    ${reps.length ? `<p class="err">بلاغات (${reps.length}): ${reps.map(r => esc(r.reason || 'بدون سبب')).join(' · ')}</p>` : ''}
+    <div class="row">
+      <button class="small danger" data-post-del="${p.id}">حذف المشاركة</button>
+      ${reps.length ? `<button class="small ghost" data-reports-clear="${p.id}">تجاهل البلاغات</button>` : ''}
+    </div></div>`;
+  }).join('') : '<div class="card">لا مشاركات بعد</div>');
+  document.querySelectorAll('[data-post-del]').forEach(b => b.onclick = async () => {
+    if (!confirm('حذف هذه المشاركة نهائيًا؟')) return;
+    const p = posts.find(x => x.id === +b.dataset.postDel);
+    const { error } = await sb.from('posts').delete().eq('id', +b.dataset.postDel);
+    if (error) return say('حدث خطأ، حاول مرة أخرى');
+    if (p && p.media_url) {
+      const path = p.media_url.split('/storage/v1/object/public/community/')[1];
+      if (path) await sb.storage.from('community').remove([decodeURIComponent(path)]);
+    }
+    say('حُذفت المشاركة', true); await load(); render();
+  });
+  document.querySelectorAll('[data-reports-clear]').forEach(b => b.onclick = () =>
+    act(sb.from('reports').delete().eq('post_id', +b.dataset.reportsClear), 'تم تجاهل البلاغات'));
+}
+function renderVote() {
+  if (!upgradeReady) { $('panel').innerHTML = '<div class="card">قسم التصويت يحتاج تشغيل ملف التطوير upgrade-vote-community.sql في Supabase أولًا.</div>'; return; }
+  const counts = {}; votes.forEach(v => { counts[v.team_id] = (counts[v.team_id] || 0) + 1; });
+  const ranked = [...teams].sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0) || a.id - b.id);
+  $('panel').innerHTML = `<div class="card"><h3>تصويت الجمهور</h3>
+    <p>الحالة: <b class="${voteOpen ? 'ok' : 'err'}">${voteOpen ? 'مفتوح' : 'مغلق'}</b> · إجمالي الأصوات: ${votes.length}</p>
+    <div class="row">
+      <button id="voteToggle">${voteOpen ? 'إغلاق التصويت' : 'فتح التصويت'}</button>
+      <button id="voteReset" class="danger">تصفير الأصوات</button>
+    </div></div>` +
+  ranked.map((t, i) => { const n = counts[t.id] || 0; const pct = votes.length ? Math.round(n * 100 / votes.length) : 0;
+    return `<div class="card"><b>${i + 1}. ${esc(t.name)}</b> <span class="mut">${n} صوت · ${pct}%</span></div>`; }).join('');
+  $('voteToggle').onclick = () =>
+    act(sb.from('vote_settings').update({ is_open: !voteOpen, updated_at: new Date().toISOString() }).eq('id', 1),
+      voteOpen ? 'أُغلق التصويت' : 'فُتح التصويت');
+  $('voteReset').onclick = () => {
+    if (confirm('تصفير كل الأصوات نهائيًا؟')) act(sb.from('votes').delete().neq('id', 0), 'صُفّرت الأصوات'); };
+}
+</script>
 <script src="../config.js"></script>
 <script>
 const ADMIN_EMAIL = 'lwhryad040@gmail.com';
@@ -54,6 +108,7 @@ const cfg = window.LEAGUE_CONFIG || {};
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let sb = null, teams = [], players = [], matches = [], anns = [], events = [], tab = 'matches';
+let posts = [], reports = [], votes = [], voteOpen = true, upgradeReady = false;
 const teamName = id => (teams.find(t => t.id === id) || {}).name || '—';
 function say(t, ok) { $('msg').textContent = t; $('msg').className = ok ? 'ok' : 'err'; }
 if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) $('setupCard').classList.remove('hidden');
@@ -77,11 +132,18 @@ $('logoutBtn').onclick = async () => { await sb.auth.signOut(); location.reload(
 $('tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (!b) return;
   tab = b.dataset.tab; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b)); render(); };
 async function load() {
-  const [t, p, m, a, ev] = await Promise.all([
+  const [t, p, m, a, ev, po, rp, vo, vs] = await Promise.all([
     sb.from('teams').select('*').order('id'), sb.from('players').select('*').order('id'),
     sb.from('matches').select('*').order('id'), sb.from('announcements').select('*').order('id', { ascending: false }),
-    sb.from('match_events').select('*').order('created_at')]);
+    sb.from('match_events').select('*').order('created_at'),
+    sb.from('posts').select('*').order('created_at', { ascending: false }),
+    sb.from('reports').select('*').order('created_at', { ascending: false }),
+    sb.from('votes').select('*').order('created_at'),
+    sb.from('vote_settings').select('*').eq('id', 1)]);
   teams = t.data || []; players = p.data || []; matches = m.data || []; anns = a.data || []; events = ev.data || [];
+  posts = po.data || []; reports = rp.data || []; votes = vo.data || [];
+  voteOpen = vs.data && vs.data.length ? !!vs.data[0].is_open : true;
+  upgradeReady = !po.error && !vo.error && !vs.error;
 }
 async function showApp() { $('app').classList.remove('hidden'); $('logoutBtn').classList.remove('hidden'); await load(); render(); }
 async function act(promise, okText) {
@@ -91,7 +153,7 @@ async function act(promise, okText) {
 }
 const teamOptions = sel => teams.map(t => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
 function render() {
-  ({ matches: renderMatches, teams: renderTeams, players: renderPlayers, ann: renderAnn })[tab]();
+  ({ matches: renderMatches, teams: renderTeams, players: renderPlayers, ann: renderAnn, posts: renderPosts, vote: renderVote })[tab]();
 }
 function renderMatches() {
   $('panel').innerHTML = `
