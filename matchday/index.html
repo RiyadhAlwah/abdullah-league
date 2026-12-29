@@ -33,10 +33,10 @@ button.small{padding:9px 13px;font-size:14px;min-height:42px}
   </section>
   <section id="loginCard" class="card hidden">
     <h2>تسجيل دخول المدير</h2>
-    <label>الإيميل</label><input id="email" type="email" autocomplete="username">
-    <label>كلمة السر</label><input id="password" type="password" autocomplete="current-password">
+    <p class="mut">اكتب إيميلك وسيصلك رابط دخول على إيميلك.</p>
+    <label>الإيميل</label><input id="email" type="email" autocomplete="email" inputmode="email">
+    <button id="sendCodeBtn" class="wide">أرسل رابط الدخول</button>
     <p id="loginMsg" class="err"></p>
-    <button id="loginBtn" class="wide">دخول</button>
   </section>
   <section id="app" class="hidden">
     <p id="msg"></p>
@@ -59,10 +59,16 @@ async function init() {
   const { data } = await sb.auth.getSession();
   if (data.session) showApp(); else $('loginCard').classList.remove('hidden');
 }
-$('loginBtn').onclick = async () => {
-  const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value });
-  if (error) { $('loginMsg').textContent = 'بيانات الدخول غير صحيحة'; return; }
-  $('loginCard').classList.add('hidden'); showApp();
+function loginSay(t, ok) { $('loginMsg').textContent = t; $('loginMsg').className = ok ? 'ok' : 'err'; }
+$('sendCodeBtn').onclick = async () => {
+  const email = $('email').value.trim();
+  if (!email) { loginSay('اكتب الإيميل أولًا'); return; }
+  $('sendCodeBtn').disabled = true;
+  const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } });
+  $('sendCodeBtn').disabled = false;
+  if (error) { loginSay('تعذّر إرسال رابط الدخول، تأكد من الإيميل وحاول مرة أخرى'); return; }
+  $('sendCodeBtn').textContent = 'أعد إرسال رابط الدخول';
+  loginSay('افتح إيميلك واضغط رابط الدخول وستعود هنا مسجلًا', true);
 };
 $('logoutBtn').onclick = async () => { await sb.auth.signOut(); location.reload(); };
 $('refreshBtn').onclick = async () => { await load(); render(); say('تم التحديث', true); };
