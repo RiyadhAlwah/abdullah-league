@@ -326,7 +326,7 @@ return `<div class="card click" data-go="#match-${m.id}" style="text-align:cente
 <div class="side">${crest(h,58)}<div class="nm">${esc(h.name)}</div></div>
 <div class="score">${score}<small class="${st[1]}">${st[0]}</small></div>
 <div class="side">${crest(a,58)}<div class="nm">${esc(a.name)}</div></div></div>
-<div class="mmeta">${esc(m.dateLabel||'')}${m.timeLabel?' • '+esc(m.timeLabel):''}${m.groupName?' • المجموعة '+esc(m.groupName):''}${m.roundLabel?' • '+esc(m.roundLabel):''}<br>${esc(m.venue||'')}</div></div>`}
+${m.manOfMatch?`<div class="mmeta" style="color:var(--gold);font-weight:900">⭐ رجل المباراة: ${esc(m.manOfMatch)}</div>`:''}<div class="mmeta">${esc(m.dateLabel||'')}${m.timeLabel?' • '+esc(m.timeLabel):''}${m.groupName?' • المجموعة '+esc(m.groupName):''}${m.roundLabel?' • '+esc(m.roundLabel):''}<br>${esc(m.venue||'')}</div></div>`}
 function teamCard(t){const s=STATS[t.id];return `<div class="card click" data-go="#team-${t.id}" style="text-align:center;background:radial-gradient(300px 160px at 50% -20%,${(CRESTS[t.id]||{}).c1||'#14532d'}55,transparent),linear-gradient(180deg,var(--card2),var(--card))">
 ${crest(t,76)}<div style="font-weight:900;margin-top:8px">${esc(t.name)}</div>
 <div>${t.groupName?`<span class="chip">المجموعة ${esc(t.groupName)}</span>`:'<span class="chip gray">المجموعة غير مسجلة</span>'}${t.qualified?'<span class="chip gold">متأهل </span>':''}</div>
