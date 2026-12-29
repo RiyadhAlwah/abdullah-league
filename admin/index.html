@@ -48,7 +48,8 @@ button.goal{background:var(--grn);color:#fff}
     <div id="panel"></div>
   </section>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
 function fmtDate(iso) { try { return new Date(iso).toLocaleString('ar', { dateStyle: 'medium', timeStyle: 'short' }); } catch (e) { return ''; } }
 function renderPosts() {
   if (!upgradeReady) { $('panel').innerHTML = '<div class="card">قسم المشاركات يحتاج تشغيل ملف التطوير upgrade-vote-community.sql في Supabase أولًا.</div>'; return; }
