@@ -180,7 +180,7 @@ function matchCard(m) {
     <div class="mut">${esc(m.date_label)} ${esc(m.time_label)} · ${st}</div>
     <div class="score">${esc(teamName(m.home_team_id))} ${m.home_goals ?? '—'} : ${m.away_goals ?? '—'} ${esc(teamName(m.away_team_id))}</div>
     <label>من سجل الهدف؟ (اختياري)</label>
-    <input id="evName-${m.id}" placeholder="اسم اللاعب">
+    <input id="evName-${m.id}" placeholder="اسم اللاعب">       <label>⭐ رجل المباراة</label>       <div class="row"><input id="motm-${m.id}" placeholder="اسم رجل المباراة" value="${esc(m.man_of_match || '')}"><button class="small" data-act="motm" data-id="${m.id}">حفظ رجل المباراة</button></div>
     <div class="row" style="margin-top:10px">
       <button class="goal" data-act="goalHome" data-id="${m.id}">+ هدف ${esc(teamName(m.home_team_id))}</button>
       <button class="goal" data-act="goalAway" data-id="${m.id}">+ هدف ${esc(teamName(m.away_team_id))}</button>
@@ -210,7 +210,7 @@ async function matchAction(action, id) {
   const name = (($('evName-' + id) || {}).value || '').trim();
   if (action === 'start') return act(sb.from('matches').update({ status: 'live', home_goals: m.home_goals ?? 0, away_goals: m.away_goals ?? 0 }).eq('id', id), 'بدأت المباراة');
   if (action === 'finish') return act(sb.from('matches').update({ status: 'finished', counted: 1, home_goals: m.home_goals ?? 0, away_goals: m.away_goals ?? 0 }).eq('id', id), 'انتهت المباراة واعتُمدت النتيجة');
-  if (action === 'score') return act(sb.from('matches').update({ home_goals: +$('hg-' + id).value || 0, away_goals: +$('ag-' + id).value || 0 }).eq('id', id), 'حُفظت النتيجة');
+  if (action === 'motm') return act(sb.from('matches').update({ man_of_match: (($('motm-' + id).value || '').trim() || null) }).eq('id', id), 'حُفظ رجل المباراة');  if (action === 'score') return act(sb.from('matches').update({ home_goals: +$('hg-' + id).value || 0, away_goals: +$('ag-' + id).value || 0 }).eq('id', id), 'حُفظت النتيجة');
   if (action === 'del') { if (confirm('حذف هذه المباراة نهائيًا؟')) return act(sb.from('matches').delete().eq('id', id), 'حُذفت المباراة'); return; }
   if (action === 'undo') {
     const evs = events.filter(e => e.match_id === id); const last = evs[evs.length - 1];
