@@ -206,6 +206,7 @@ textarea{background:#07130d;color:var(--text);border:1px solid var(--line);borde
 <main id="app"></main>
 <div id="printArea"></div>
 <footer>دوري الفقيد الحاج عبدالله محمد علي يحيى — رحمه الله تعالى<br>إدارة الدوري خاصة باللجنة المنظمة
+<div id="visitorCounter" style="margin-top:8px;color:var(--gold);font-weight:800"></div>
 <div class="dev-credit">
 <div class="dev-name">تطوير: 𝔸𝕓𝕦 𝔼𝕝𝕚𝕒𝕤 | رياض علوه</div>
 <div class="dev-desc">مطوّر برمجيات يمني — بوتات تيليغرام وواتساب وذكاء اصطناعي وأتمتة</div>
@@ -801,6 +802,21 @@ document.getElementById('drawerBackupBtn').addEventListener('click',()=>{closeDr
 const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(DATA,null,2)],{type:'application/json'}));
 a.download='abdullah-league-backup.json';a.click()});
 document.getElementById('headLogo').innerHTML=logo(42);window.addEventListener('hashchange',render);render();
+
+/* ===== عدّاد الزوار (Supabase) ===== */
+(async function visitorCounter(){
+  const el=document.getElementById('visitorCounter');const c=SB();if(!el||!c)return;
+  try{
+    let counted=false;try{counted=sessionStorage.getItem('league_visit_counted')==='1'}catch(e){}
+    const r=await fetch(c.SUPABASE_URL+'/rest/v1/rpc/record_site_visit',{method:'POST',
+      headers:sbHeaders({'Content-Type':'application/json'}),
+      body:JSON.stringify({p_visitor_key:await voterHash(),p_count_visit:!counted})});
+    if(!r.ok)return;const d=await r.json();const row=Array.isArray(d)?d[0]:d;if(!row)return;
+    try{sessionStorage.setItem('league_visit_counted','1')}catch(e){}
+    el.textContent='زوار الموقع: '+Number(row.unique_visitors||0).toLocaleString('ar-EG')+' | الزيارات: '+Number(row.total_visits||0).toLocaleString('ar-EG');
+  }catch(e){}
+})();
+
 /* قراءة البيانات من Supabase عند توفر الإعدادات، وإلا البيانات المضمّنة */
 (async function loadFromSupabase(){
   try{
