@@ -293,11 +293,14 @@ ${list.length?groupedMatches(list,false):'<div class="empty">لا مباريات
 function pageResults(){return `${banner('b-stand','نتائج المباريات','الأحدث أولًا، مجمعة بالتاريخ والجولة')}
 ${finished.length?groupedMatches(finished,true):'<div class="empty">لا نتائج بعد</div>'}`}
 
-function pageStandings(){return `${banner('b-stand','جدول ترتيب الدوري','بأسلوب الدوريات العالمية: منطقة تأهل وآخر ٥ نتائج — ديناميكي من النتائج الفعلية')}
-<div style="text-align:center;margin-bottom:8px"><button class="btn gold" data-report="1">تقرير عربي للطباعة / حفظ PDF</button></div>
-${groups.map(g=>standTable(groupTeams(g),'المجموعة '+esc(g),groupComplete(g)?(DATA.settings.qualifiersPerGroup||2):0)).join('')}
-${DATA.teams.some(t=>!t.groupName)?standTable(sorted(DATA.teams.filter(t=>!t.groupName).map(t=>STATS[t.id])),'المجموعة غير مسجلة بعد'):''}
-${standTable(sorted(Object.values(STATS)),'الترتيب العام لكل الفرق')}`}
+let standView='general';
+function pageStandings(){const general=standTable(sorted(Object.values(STATS)),'الترتيب العام لكل الفرق');
+const byGroup=groups.map(g=>standTable(groupTeams(g),'المجموعة '+esc(g),groupComplete(g)?(DATA.settings.qualifiersPerGroup||2):0)).join('')
++(DATA.teams.some(t=>!t.groupName)?standTable(sorted(DATA.teams.filter(t=>!t.groupName).map(t=>STATS[t.id])),'المجموعة غير مسجلة بعد'):'');
+return `${banner('b-stand','جدول ترتيب الدوري','بأسلوب الدوريات العالمية: منطقة تأهل وآخر ٥ نتائج — ديناميكي من النتائج الفعلية')}
+<div class="filters"><button class="${standView==='general'?'on':''}" data-standview="general">العرض العام</button><button class="${standView==='groups'?'on':''}" data-standview="groups">المجموعات</button></div>
+${standView==='general'?general:byGroup}
+<div style="text-align:center;margin-bottom:8px"><button class="btn gold" data-report="1">تقرير عربي للطباعة / حفظ PDF</button></div>`}
 function pageScorers(){return `${banner('b-awards','ترتيب الهدافين','الحذاء الذهبي لأعلى مسجل — يُحسم بنهاية البطولة')}${scorersBlock()}
 <h3>أفضل لاعب وأفضل حارس</h3><div class="empty">جوائز تُحسم بنهاية البطولة بقرار اللجنة المنظمة، وستُعلن هنا فور اعتمادها.</div>`}
 function pageStats(){const all=sorted(Object.values(STATS));const maxGf=Math.max(1,...all.map(x=>x.gf));
@@ -463,6 +466,7 @@ const bb=document.getElementById('backupBtn');if(bb)bb.addEventListener('click',
 const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(DATA,null,2)],{type:'application/json'}));
 a.download='abdullah-league-backup.json';a.click()})}
 document.addEventListener('click',e=>{if(e.target.closest('[data-report]')){printReport();return}const g=e.target.closest('[data-go]');if(g){location.hash=g.dataset.go;return}
+const sv=e.target.closest('[data-standview]');if(sv){standView=sv.dataset.standview;render();return}
 const f=e.target.closest('[data-filter]');if(f){matchFilter=f.dataset.filter;render()}});
 document.getElementById('headLogo').innerHTML=logo(42);window.addEventListener('hashchange',render);render();
 </script>
