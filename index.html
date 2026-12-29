@@ -299,13 +299,12 @@ if(m.homeGoals>m.awayGoals){h.won++;a.lost++}else if(m.homeGoals<m.awayGoals){a.
 Object.values(S).forEach(s=>{s.gd=s.gf-s.ga;s.pts=s.won*3+s.drawn});return S}
 let STATS=compute();
 const sorted=list=>[...list].sort((x,y)=>y.pts-x.pts||y.gd-x.gd||y.gf-x.gf||x.name.localeCompare(y.name,'ar'));
-let groups=[...new Set(DATA.teams.map(t=>t.groupName).filter(Boolean))];
+const groups=[...new Set(DATA.teams.map(t=>t.groupName).filter(Boolean))];
 const groupTeams=g=>sorted(DATA.teams.filter(t=>t.groupName===g).map(t=>STATS[t.id]));
 const statusAr={upcoming:['قادمة','st-up'],finished:['منتهية','st-fin'],live:['مباشرة الآن','st-live'],postponed:['مؤجلة','st-post']};
-let finished=DATA.matches.filter(m=>m.status==='finished');
-let upcoming=DATA.matches.filter(m=>m.status==='upcoming'||m.status==='live');
-let totalGoals=finished.reduce((s,m)=>s+(m.homeGoals||0)+(m.awayGoals||0),0);
-let draws=finished.filter(m=>m.homeGoals!=null&&m.homeGoals===m.awayGoals).length;function refreshDerived(){STATS=compute();groups=[...new Set(DATA.teams.map(t=>t.groupName).filter(Boolean))].sort();finished=DATA.matches.filter(m=>m.status==='finished');upcoming=DATA.matches.filter(m=>m.status==='upcoming'||m.status==='live');totalGoals=finished.reduce((s,m)=>s+(m.homeGoals||0)+(m.awayGoals||0),0);draws=finished.filter(m=>m.homeGoals!=null&&m.homeGoals===m.awayGoals).length;}
+let finished=[],upcoming=[],totalGoals=0,draws=0;
+function refreshDerived(){STATS=compute();finished=DATA.matches.filter(m=>m.status==='finished');upcoming=DATA.matches.filter(m=>m.status==='upcoming'||m.status==='live');totalGoals=finished.reduce((s,m)=>s+(m.homeGoals||0)+(m.awayGoals||0),0);draws=finished.filter(m=>m.homeGoals!=null&&m.homeGoals===m.awayGoals).length}
+refreshDerived();
 
 /* ===== مكونات ===== */
 function matchKey(m){const dm=String(m.dateLabel||'').match(/(\d+)\s+ديسمبر\s+(\d+)/);
