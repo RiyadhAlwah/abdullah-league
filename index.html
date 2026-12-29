@@ -297,15 +297,15 @@ const h=S[m.homeTeamId],a=S[m.awayTeamId];if(!h||!a)return;
 h.played++;a.played++;h.gf+=m.homeGoals;h.ga+=m.awayGoals;a.gf+=m.awayGoals;a.ga+=m.homeGoals;
 if(m.homeGoals>m.awayGoals){h.won++;a.lost++}else if(m.homeGoals<m.awayGoals){a.won++;h.lost++}else{h.drawn++;a.drawn++}});
 Object.values(S).forEach(s=>{s.gd=s.gf-s.ga;s.pts=s.won*3+s.drawn});return S}
-const STATS=compute();
+let STATS=compute();
 const sorted=list=>[...list].sort((x,y)=>y.pts-x.pts||y.gd-x.gd||y.gf-x.gf||x.name.localeCompare(y.name,'ar'));
-const groups=[...new Set(DATA.teams.map(t=>t.groupName).filter(Boolean))];
+let groups=[...new Set(DATA.teams.map(t=>t.groupName).filter(Boolean))];
 const groupTeams=g=>sorted(DATA.teams.filter(t=>t.groupName===g).map(t=>STATS[t.id]));
 const statusAr={upcoming:['قادمة','st-up'],finished:['منتهية','st-fin'],live:['مباشرة الآن','st-live'],postponed:['مؤجلة','st-post']};
-const finished=DATA.matches.filter(m=>m.status==='finished');
-const upcoming=DATA.matches.filter(m=>m.status==='upcoming'||m.status==='live');
-const totalGoals=finished.reduce((s,m)=>s+(m.homeGoals||0)+(m.awayGoals||0),0);
-const draws=finished.filter(m=>m.homeGoals!=null&&m.homeGoals===m.awayGoals).length;
+let finished=DATA.matches.filter(m=>m.status==='finished');
+let upcoming=DATA.matches.filter(m=>m.status==='upcoming'||m.status==='live');
+let totalGoals=finished.reduce((s,m)=>s+(m.homeGoals||0)+(m.awayGoals||0),0);
+let draws=finished.filter(m=>m.homeGoals!=null&&m.homeGoals===m.awayGoals).length;function refreshDerived(){STATS=compute();groups=[...new Set(DATA.teams.map(t=>t.groupName).filter(Boolean))].sort();finished=DATA.matches.filter(m=>m.status==='finished');upcoming=DATA.matches.filter(m=>m.status==='upcoming'||m.status==='live');totalGoals=finished.reduce((s,m)=>s+(m.homeGoals||0)+(m.awayGoals||0),0);draws=finished.filter(m=>m.homeGoals!=null&&m.homeGoals===m.awayGoals).length;}
 
 /* ===== مكونات ===== */
 function matchKey(m){const dm=String(m.dateLabel||'').match(/(\d+)\s+ديسمبر\s+(\d+)/);
@@ -753,7 +753,7 @@ const MORE_CHILDREN=['players','groups','results','scorers','stats','knockout','
 const PAGES={home:pageHome,teams:pageTeams,players:pagePlayers,groups:pageGroups,matches:pageMatches,results:pageResults,
 standings:pageStandings,scorers:pageScorers,stats:pageStats,knockout:pageKnockout,awards:pageAwards,news:pageNews,
 templates:pageTemplates,history:pageHistory,about:pageAbout,more:pageMore,vote:pageVote,community:pageCommunity,live:pageLive};
-function render(){const hash=(location.hash||'#home').slice(1);let html='',active='home';
+function render(){refreshDerived();const hash=(location.hash||'#home').slice(1);let html='',active='home';
 const tm=hash.match(/^team-(\d+)$/),pm=hash.match(/^player-(\d+)$/),mm=hash.match(/^match-(\d+)$/);
 if(tm){html=pageTeam(+tm[1]);active='teams'}else if(pm){html=pagePlayer(+pm[1]);active=''}
 else if(mm){html=pageMatch(+mm[1]);active='matches'}
